@@ -216,6 +216,14 @@ CREATE TABLE orders (
 - `ON DELETE RESTRICT` - Prevent deletion (default)
 - `ON DELETE NO ACTION` - Similar to RESTRICT
 
+### Constraints Added with ALTER TABLE
+
+A schema file may declare a table's constraints in `CREATE TABLE` or in a separate `ALTER TABLE ... ADD [CONSTRAINT name]` statement.
+Both forms produce the same desired schema and the same migration, and the `ALTER TABLE` statement may come before or after the table in parse order.
+A statement must contain only `ADD CONSTRAINT` actions.
+pgtofu reports an error for `NOT VALID`, `NO INHERIT`, and `USING INDEX`, which it cannot record, and for a duplicate name or a second primary key.
+Other `ALTER TABLE` actions that pgtofu does not model produce a parser warning, because the generated migration will not contain them.
+
 ### Unique Constraints
 
 ```sql

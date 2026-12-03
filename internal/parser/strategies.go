@@ -282,7 +282,7 @@ func (p *AlterTableParser) StatementTypes() []StatementType {
 }
 
 func (p *AlterTableParser) Parse(root *Parser, stmt Statement, db *schema.Database) error {
-	return root.parseAlterTable(stmt.NormalizedSQL(), db)
+	return root.parseAlterTable(stmt.NormalizedSQL(), stmt.Line, db)
 }
 
 type HypertableParser struct{}

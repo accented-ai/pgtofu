@@ -21,16 +21,18 @@ type parseContext struct {
 	errors      []ParseError
 	warnings    []Warning
 	deferred    []deferredPartition
+	constraints []deferredConstraints
 }
 
 type Parser struct {
-	config     Config
-	errors     []ParseError
-	warnings   []Warning
-	normalizer *IdentifierNormalizer
-	registry   *ParserRegistry
-	ctx        *parseContext
-	deferred   []deferredPartition
+	config      Config
+	errors      []ParseError
+	warnings    []Warning
+	normalizer  *IdentifierNormalizer
+	registry    *ParserRegistry
+	ctx         *parseContext
+	deferred    []deferredPartition
+	constraints []deferredConstraints
 }
 
 type deferredPartition struct {
@@ -72,7 +74,7 @@ func New(opts ...Option) *Parser {
 	return p
 }
 
-func (p *Parser) runWithContext(file string, fn func() error) (*parseContext, error) {
+func (p *Parser) runWithContext(file string, fn func() error) error {
 	if p.ctx != nil {
 		prevFile := p.ctx.currentFile
 		p.ctx.currentFile = file
@@ -81,21 +83,21 @@ func (p *Parser) runWithContext(file string, fn func() error) (*parseContext, er
 		p.errors = p.ctx.errors
 		p.warnings = p.ctx.warnings
 		p.deferred = p.ctx.deferred
+		p.constraints = p.ctx.constraints
 
-		return p.ctx, err
+		return err
 	}
 
-	ctx := &parseContext{
-		currentFile: file,
-	}
-	p.ctx = ctx
+	ctx := p.ensureContext()
+	ctx.currentFile = file
 	err := fn()
 	p.errors = ctx.errors
 	p.warnings = ctx.warnings
 	p.deferred = ctx.deferred
+	p.constraints = ctx.constraints
 	p.ctx = nil
 
-	return ctx, err
+	return err
 }
 
 func (p *Parser) ensureContext() *parseContext {
@@ -104,6 +106,10 @@ func (p *Parser) ensureContext() *parseContext {
 			errors:   append([]ParseError(nil), p.errors...),
 			warnings: append([]Warning(nil), p.warnings...),
 			deferred: append([]deferredPartition(nil), p.deferred...),
+			constraints: append(
+				[]deferredConstraints(nil),
+				p.constraints...,
+			),
 		}
 	}
 
@@ -136,26 +142,26 @@ func (p *Parser) ParseDirectory(dirPath string) (*Result, error) {
 		Version: "1.0",
 	}
 
-	ctx, err := p.runWithContext("", func() error {
+	err := p.runWithContext("", func() error {
 		return p.parseDirectoryContents(dirPath, db)
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	if err := p.ProcessDeferredPartitions(db); err != nil {
-		return nil, util.WrapError("processing deferred partitions", err)
+	if err := p.ProcessDeferred(db); err != nil {
+		return nil, util.WrapError("processing deferred statements", err)
 	}
 
 	return &Result{
 		Database: db,
-		Errors:   ctx.errors,
-		Warnings: ctx.warnings,
+		Errors:   p.errors,
+		Warnings: p.warnings,
 	}, nil
 }
 
 func (p *Parser) ParseFile(filePath string, db *schema.Database) error {
-	_, err := p.runWithContext(filePath, func() error {
+	err := p.runWithContext(filePath, func() error {
 		file, err := os.Open(filePath)
 		if err != nil {
 			return util.WrapError("opening file", err)
@@ -173,7 +179,7 @@ func (p *Parser) ParseFile(filePath string, db *schema.Database) error {
 		return err
 	}
 
-	return p.ProcessDeferredPartitions(db)
+	return p.ProcessDeferred(db)
 }
 
 func (p *Parser) parseDirectoryContents(dirPath string, db *schema.Database) error {
@@ -202,9 +208,11 @@ func (p *Parser) parseDirectoryContents(dirPath string, db *schema.Database) err
 	return nil
 }
 
+// ParseSQL parses statements into db. Callers that parse schema files must call
+// ProcessDeferred afterwards: partitions and ALTER TABLE ... ADD CONSTRAINT attach there.
 func (p *Parser) ParseSQL(sql string, db *schema.Database) error {
 	if p.ctx == nil {
-		_, err := p.runWithContext(p.getCurrentFile(), func() error {
+		err := p.runWithContext(p.getCurrentFile(), func() error {
 			return p.parseSQLInternal(sql, db)
 		})
 
@@ -357,7 +365,7 @@ func truncate(s string, n int) string {
 	return s[:n] + "..."
 }
 
-func (p *Parser) ProcessDeferredPartitions(db *schema.Database) error {
+func (p *Parser) ProcessDeferred(db *schema.Database) error {
 	createdCtx := false
 
 	if p.ctx == nil {
@@ -401,6 +409,10 @@ func (p *Parser) ProcessDeferredPartitions(db *schema.Database) error {
 
 	ctx.deferred = nil
 	p.deferred = nil
+
+	p.attachDeferredConstraints(db)
+	resolveImplicitForeignKeyColumns(db)
+
 	p.errors = ctx.errors
 	p.warnings = ctx.warnings
 

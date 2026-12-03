@@ -1149,61 +1149,46 @@ func (p *Parser) finalizeTableConstraints(table *schema.Table) {
 	nameAllocator := schema.NewIdentifierAllocator(reservedNames...)
 
 	for i := range table.Constraints {
-		constraint := &table.Constraints[i]
+		p.finalizeConstraint(table, &table.Constraints[i], nameAllocator)
+	}
+}
 
-		if constraint.Name == "" {
-			constraint.Name = nameAllocator.Allocate(
-				p.generateConstraintName(table.Name, constraint),
-			)
+func (p *Parser) finalizeConstraint(
+	table *schema.Table,
+	constraint *schema.Constraint,
+	nameAllocator *schema.IdentifierAllocator,
+) {
+	if constraint.Name == "" {
+		constraint.Name = nameAllocator.Allocate(p.generateConstraintName(table.Name, constraint))
+	}
+
+	if constraint.Type == schema.ConstraintPrimaryKey ||
+		constraint.Type == schema.ConstraintUnique {
+		table.Indexes = append(table.Indexes, schema.Index{
+			Schema:    table.Schema,
+			TableName: table.Name,
+			Name:      constraint.Name,
+			Columns:   constraint.Columns,
+			Type:      "btree",
+			IsUnique:  true,
+			IsPrimary: constraint.Type == schema.ConstraintPrimaryKey,
+			Definition: fmt.Sprintf(
+				"CREATE UNIQUE INDEX %s ON %s USING btree (%s)",
+				constraint.Name,
+				table.QualifiedName(),
+				strings.Join(constraint.Columns, ", "),
+			),
+		})
+	}
+
+	if constraint.Type == schema.ConstraintForeignKey && constraint.ReferencedTable != "" {
+		refSchema, refTable := p.splitSchemaTable(constraint.ReferencedTable)
+		if refSchema == "" {
+			refSchema = table.Schema
 		}
 
-		if constraint.Type == schema.ConstraintPrimaryKey ||
-			constraint.Type == schema.ConstraintUnique {
-			indexName := constraint.Name
-			if constraint.Type == schema.ConstraintPrimaryKey {
-				table.Indexes = append(table.Indexes, schema.Index{
-					Schema:    table.Schema,
-					TableName: table.Name,
-					Name:      indexName,
-					Columns:   constraint.Columns,
-					Type:      "btree",
-					IsUnique:  true,
-					IsPrimary: true,
-					Definition: fmt.Sprintf(
-						"CREATE UNIQUE INDEX %s ON %s USING btree (%s)",
-						indexName,
-						table.QualifiedName(),
-						strings.Join(constraint.Columns, ", "),
-					),
-				})
-			} else {
-				table.Indexes = append(table.Indexes, schema.Index{
-					Schema:    table.Schema,
-					TableName: table.Name,
-					Name:      indexName,
-					Columns:   constraint.Columns,
-					Type:      "btree",
-					IsUnique:  true,
-					IsPrimary: false,
-					Definition: fmt.Sprintf(
-						"CREATE UNIQUE INDEX %s ON %s USING btree (%s)",
-						indexName,
-						table.QualifiedName(),
-						strings.Join(constraint.Columns, ", "),
-					),
-				})
-			}
-		}
-
-		if constraint.Type == schema.ConstraintForeignKey && constraint.ReferencedTable != "" {
-			refSchema, refTable := p.splitSchemaTable(constraint.ReferencedTable)
-			if refSchema == "" {
-				refSchema = table.Schema
-			}
-
-			constraint.ReferencedSchema = refSchema
-			constraint.ReferencedTable = refTable
-		}
+		constraint.ReferencedSchema = refSchema
+		constraint.ReferencedTable = refTable
 	}
 }
 
@@ -1240,12 +1225,17 @@ func (p *Parser) generateConstraintName(tableName string, constraint *schema.Con
 	return name
 }
 
-func (p *Parser) parseAlterTable(stmt string, db *schema.Database) error {
+func (p *Parser) parseAlterTable(stmt string, line int, db *schema.Database) error {
 	if handled, err := p.parseRowSecurity(stmt, db); handled || err != nil {
 		return err
 	}
 
+	if handled, err := p.parseAddConstraints(stmt, line); handled || err != nil {
+		return err
+	}
+
 	if !hasKeyword(strings.ToUpper(stmt), "TIMESCALEDB.COMPRESS") {
+		p.addWarning(line, "unsupported ALTER TABLE action: "+truncate(stmt, 80))
 		return nil
 	}
 

@@ -107,8 +107,8 @@ func parseDirectory(p *parser.Parser, path string, db *schema.Database) error {
 		}
 	}
 
-	if err := p.ProcessDeferredPartitions(db); err != nil {
-		return util.WrapError("processing deferred partitions", err)
+	if err := p.ProcessDeferred(db); err != nil {
+		return util.WrapError("processing deferred statements", err)
 	}
 
 	validatePartitions(db)

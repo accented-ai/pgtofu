@@ -885,8 +885,8 @@ CREATE TABLE items (
 		t.Fatalf("ParseSQL() error = %v", err)
 	}
 
-	if err := p.ProcessDeferredPartitions(db); err != nil {
-		t.Fatalf("ProcessDeferredPartitions() error = %v", err)
+	if err := p.ProcessDeferred(db); err != nil {
+		t.Fatalf("ProcessDeferred() error = %v", err)
 	}
 
 	table := requireSingleTable(t, db)
@@ -956,8 +956,8 @@ CREATE TABLE items_p2 PARTITION OF items
 		t.Fatalf("ParseSQL() error = %v", err)
 	}
 
-	if err := p.ProcessDeferredPartitions(db); err != nil {
-		t.Fatalf("ProcessDeferredPartitions() error = %v", err)
+	if err := p.ProcessDeferred(db); err != nil {
+		t.Fatalf("ProcessDeferred() error = %v", err)
 	}
 
 	table := requireSingleTable(t, db)
