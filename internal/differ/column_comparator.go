@@ -351,6 +351,7 @@ func NormalizeDataType(dataType string) string {
 		"serial":            "integer",
 		"bigserial":         "bigint",
 		"bool":              "boolean",
+		"varbit":            "bit varying",
 		"character varying": "varchar",
 		"character":         "char",
 		"decimal":           "numeric",

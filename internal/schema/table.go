@@ -193,9 +193,12 @@ func (t *Table) Sort() {
 func (c *Column) FullDataType() string {
 	dt := c.DataType
 
-	if c.MaxLength != nil && isCharacterType(dt) {
+	switch {
+	case c.MaxLength != nil && IsBitStringType(dt):
+		dt = fmt.Sprintf("%s(%d)", dt, *c.MaxLength)
+	case c.MaxLength != nil && isCharacterType(dt):
 		dt = formatCharacterType(dt, *c.MaxLength)
-	} else if c.Precision != nil {
+	case c.Precision != nil:
 		if c.Scale != nil && *c.Scale > 0 {
 			dt = fmt.Sprintf("%s(%d, %d)", dt, *c.Precision, *c.Scale)
 		} else {
@@ -208,6 +211,15 @@ func (c *Column) FullDataType() string {
 	}
 
 	return dt
+}
+
+func IsBitStringType(dt string) bool {
+	switch strings.ToUpper(dt) {
+	case "BIT", "BIT VARYING", "VARBIT":
+		return true
+	default:
+		return false
+	}
 }
 
 func isCharacterType(dt string) bool {

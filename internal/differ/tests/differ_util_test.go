@@ -111,6 +111,7 @@ func TestNormalizeDataType(t *testing.T) {
 		{"int4", "integer"},
 		{"int8", "bigint"},
 		{"BOOL", "boolean"},
+		{"VARBIT", "bit varying"},
 		{"VARCHAR", "varchar"},
 		{"character varying", "varchar"},
 		{"TIMESTAMPTZ", "timestamp with time zone"},

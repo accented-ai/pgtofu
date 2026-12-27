@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/accented-ai/pgtofu/internal/parser"
 	"github.com/accented-ai/pgtofu/internal/schema"
 )
@@ -626,6 +628,7 @@ func TestParseExtensionTypes(t *testing.T) {
 		wantDataType     string
 		wantFullDataType string
 		wantPrecision    *int
+		wantMaxLength    *int
 	}{
 		{
 			name: "pgvector VECTOR type with dimensions",
@@ -680,7 +683,15 @@ func TestParseExtensionTypes(t *testing.T) {
 			columnName:       "flags",
 			wantDataType:     "BIT",
 			wantFullDataType: "BIT(8)",
-			wantPrecision:    intPtr(8),
+			wantMaxLength:    intPtr(8),
+		},
+		{
+			name:             "BIT VARYING type with length",
+			sql:              "CREATE TABLE items (flags BIT VARYING(16));",
+			columnName:       "flags",
+			wantDataType:     "BIT VARYING",
+			wantFullDataType: "BIT VARYING(16)",
+			wantMaxLength:    intPtr(16),
 		},
 	}
 
@@ -708,17 +719,8 @@ func TestParseExtensionTypes(t *testing.T) {
 				)
 			}
 
-			if tt.wantPrecision == nil {
-				if col.Precision != nil {
-					t.Errorf("column Precision = %d, want nil", *col.Precision)
-				}
-			} else {
-				if col.Precision == nil {
-					t.Errorf("column Precision = nil, want %d", *tt.wantPrecision)
-				} else if *col.Precision != *tt.wantPrecision {
-					t.Errorf("column Precision = %d, want %d", *col.Precision, *tt.wantPrecision)
-				}
-			}
+			assert.Equal(t, tt.wantPrecision, col.Precision)
+			assert.Equal(t, tt.wantMaxLength, col.MaxLength)
 		})
 	}
 }

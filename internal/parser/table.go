@@ -1069,8 +1069,7 @@ func parseTypeParams(dataType string) (base string, precision, scale, maxLength 
 		var val int
 		if _, err := fmt.Sscanf(strings.TrimSpace(parts[0]), "%d", &val); err == nil {
 			baseUpper := strings.ToUpper(base)
-			if strings.Contains(baseUpper, "CHAR") || baseUpper == "VARCHAR" ||
-				baseUpper == "CHAR" {
+			if strings.Contains(baseUpper, "CHAR") || schema.IsBitStringType(baseUpper) {
 				maxLength = &val
 			} else {
 				precision = &val
