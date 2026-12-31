@@ -11,7 +11,7 @@ var viewDependencyPattern = regexp.MustCompile(
 	`(?is)\b(?:from|join)\s+(?:lateral\s+)?(?:only\s+)?((?:"[^"]+"|[a-z0-9_]+)(?:\.(?:"[^"]+"|[a-z0-9_]+))?)`,
 )
 
-func (d *Differ) compareViews(result *DiffResult) {
+func (d *Differ) compareViews(result *DiffResult, viewTypes *viewTypeResolvers) {
 	d.viewComp.normalizer.currentColumns = postgresRelationColumns(result.Current)
 	d.viewComp.normalizer.desiredColumns = postgresRelationColumns(result.Desired)
 
@@ -39,25 +39,33 @@ func (d *Differ) compareViews(result *DiffResult) {
 	}
 
 	for key, desiredView := range desiredViews {
-		if currentView, exists := currentViews[key]; exists {
-			if !d.viewComp.AreEqual(*currentView, *desiredView) {
-				change := d.viewComp.CreateModifyChange(key, *currentView, *desiredView)
-				if change.Type != "" {
-					result.Changes = append(result.Changes, change)
-				}
+		currentView, exists := currentViews[key]
+		if !exists {
+			continue
+		}
+
+		outputTypesChanged := viewTypes.outputTypesChange(*currentView, *desiredView)
+		if !d.viewComp.AreEqual(*currentView, *desiredView) || outputTypesChanged {
+			change := d.viewComp.CreateModifyChange(key, *currentView, *desiredView)
+			if change.Type == "" && outputTypesChanged {
+				change = d.viewComp.newModifyChange(key, *currentView, *desiredView)
 			}
 
-			if !d.options.IgnoreComments && currentView.Comment != desiredView.Comment {
-				result.Changes = append(
-					result.Changes,
-					d.viewComp.CreateCommentChange(
-						key,
-						*desiredView,
-						currentView.Comment,
-						desiredView.Comment,
-					),
-				)
+			if change.Type != "" {
+				result.Changes = append(result.Changes, change)
 			}
+		}
+
+		if !d.options.IgnoreComments && currentView.Comment != desiredView.Comment {
+			result.Changes = append(
+				result.Changes,
+				d.viewComp.CreateCommentChange(
+					key,
+					*desiredView,
+					currentView.Comment,
+					desiredView.Comment,
+				),
+			)
 		}
 	}
 }

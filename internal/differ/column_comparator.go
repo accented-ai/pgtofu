@@ -354,6 +354,7 @@ func NormalizeDataType(dataType string) string {
 		"varbit":            "bit varying",
 		"character varying": "varchar",
 		"character":         "char",
+		"bpchar":            "char",
 		"decimal":           "numeric",
 		"timestamp":         "timestamp without time zone",
 		"timestamptz":       "timestamp with time zone",

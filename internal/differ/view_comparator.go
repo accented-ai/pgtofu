@@ -79,19 +79,23 @@ func (vc *ViewComparator) CreateModifyChange(key string, current, desired schema
 	)
 
 	if !defEqual || !checkOptEqual || current.SecurityInvoker != desired.SecurityInvoker {
-		return Change{
-			Type:              ChangeTypeModifyView,
-			Severity:          SeverityPotentiallyBreaking,
-			Description:       "Modify view: " + desired.QualifiedName(),
-			ObjectType:        "view",
-			ObjectName:        key,
-			Details:           map[string]any{"current": current, "desired": desired},
-			DependsOn:         extractViewDependencies(desired.Definition),
-			RollbackDependsOn: extractViewDependencies(current.Definition),
-		}
+		return vc.newModifyChange(key, current, desired)
 	}
 
 	return Change{}
+}
+
+func (vc *ViewComparator) newModifyChange(key string, current, desired schema.View) Change {
+	return Change{
+		Type:              ChangeTypeModifyView,
+		Severity:          SeverityPotentiallyBreaking,
+		Description:       "Modify view: " + desired.QualifiedName(),
+		ObjectType:        "view",
+		ObjectName:        key,
+		Details:           map[string]any{"current": current, "desired": desired},
+		DependsOn:         extractViewDependencies(desired.Definition),
+		RollbackDependsOn: extractViewDependencies(current.Definition),
+	}
 }
 
 func (vc *ViewComparator) CreateCommentChange(

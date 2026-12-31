@@ -53,6 +53,7 @@ inhrelid
 isready
 jackc
 Larg
+lcol
 Lexpr
 metricsIndex
 Mintlify
@@ -83,6 +84,7 @@ PostgREST
 proisstrict
 Quals
 Rarg
+rcol
 relam
 relispopulated
 Rexpr
@@ -90,6 +92,7 @@ rogpeppe
 segmentby
 seqrelid
 seqtypid
+SETOP
 sIndex
 spgist
 testdb

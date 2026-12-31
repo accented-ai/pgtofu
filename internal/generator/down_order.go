@@ -2,7 +2,6 @@ package generator
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/accented-ai/pgtofu/internal/differ"
@@ -125,6 +124,10 @@ func addRollbackEdgesForAddedObjects(
 		}
 
 		for viewIndex, viewChange := range changes {
+			if providerIndex == viewIndex {
+				continue
+			}
+
 			switch viewChange.Type {
 			case differ.ChangeTypeAddView,
 				differ.ChangeTypeModifyView,
@@ -136,7 +139,7 @@ func addRollbackEdgesForAddedObjects(
 				differ.ChangeTypeModifyTrigger,
 				differ.ChangeTypeAddPolicy,
 				differ.ChangeTypeModifyPolicy:
-				if slices.Contains(viewChange.DependsOn, change.ObjectName) {
+				if dependsOnObject(viewChange.ObjectName, viewChange.DependsOn, change.ObjectName) {
 					if err := dependencyGraph.AddEdge(providerIndex, viewIndex); err != nil {
 						return fmt.Errorf("order rollback object drop: %w", err)
 					}
@@ -146,6 +149,62 @@ func addRollbackEdgesForAddedObjects(
 	}
 
 	return nil
+}
+
+func dependsOnObject(
+	dependentObjectName string,
+	dependencies []string,
+	targetObjectName string,
+) bool {
+	targetSchema, targetObj, targetHasSchema := splitQualifiedObjectName(targetObjectName)
+	if targetObj == "" {
+		return false
+	}
+
+	if !targetHasSchema {
+		targetSchema = schema.DefaultSchema
+	}
+
+	dependentSchema, _, dependentHasSchema := splitQualifiedObjectName(dependentObjectName)
+	if !dependentHasSchema {
+		dependentSchema = schema.DefaultSchema
+	}
+
+	for _, dependency := range dependencies {
+		depSchema, depObj, depHasSchema := splitQualifiedObjectName(dependency)
+		if depObj == "" {
+			continue
+		}
+
+		if !depHasSchema {
+			depSchema = dependentSchema
+		}
+
+		if depSchema == targetSchema && depObj == targetObj {
+			return true
+		}
+	}
+
+	return false
+}
+
+func splitQualifiedObjectName(name string) (schemaName, objectName string, hasSchema bool) {
+	trimmed := strings.ToLower(strings.TrimSpace(name))
+	if trimmed == "" {
+		return "", "", false
+	}
+
+	prefix := trimmed
+	if paren := strings.IndexByte(trimmed, '('); paren >= 0 {
+		prefix = trimmed[:paren]
+	}
+
+	dot := strings.IndexByte(prefix, '.')
+	if dot <= 0 {
+		return "", trimmed, false
+	}
+
+	return trimmed[:dot], trimmed[dot+1:], true
 }
 
 func providesObjectOnRollback(change differ.Change) bool {

@@ -6,7 +6,7 @@ import (
 	"github.com/accented-ai/pgtofu/internal/schema"
 )
 
-func (d *Differ) processViewRecreation(result *DiffResult) {
+func (d *Differ) processViewRecreation(result *DiffResult, viewTypes *viewTypeResolvers) {
 	affected := d.findTablesWithColumnTypeChanges(result.Changes)
 	for _, change := range result.Changes {
 		switch change.Type {
@@ -17,7 +17,9 @@ func (d *Differ) processViewRecreation(result *DiffResult) {
 			current, currentOK := change.Details["current"].(schema.View)
 
 			desired, desiredOK := change.Details["desired"].(schema.View)
-			if currentOK && desiredOK && viewOutputCountChanges(current, desired) {
+			if currentOK && desiredOK &&
+				(viewOutputCountChanges(current, desired) ||
+					viewTypes.outputTypesChange(current, desired)) {
 				affected[change.ObjectName] = true
 			}
 		}
